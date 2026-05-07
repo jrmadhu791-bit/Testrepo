@@ -1,0 +1,148 @@
+<?php
+/**
+ * Plugin Name: BTNL AI Chatbot
+ * Description: A modern, AI-powered chatbot widget for btnl.in.
+ * Version: 1.0
+ * Author: Antigravity AI
+ */
+
+// Prevent direct access to this file
+if ( ! defined( 'ABSPATH' ) ) {
+    exit;
+}
+
+// Enqueue styles and scripts
+function btnl_chatbot_enqueue_scripts() {
+    // Correct way to get plugin directory URL
+    $plugin_url = plugin_dir_url( __FILE__ );
+
+    wp_enqueue_style( 'btnl-chatbot-style', $plugin_url . 'assets/css/chatbot.css', array(), '1.0', 'all' );
+    wp_enqueue_script( 'btnl-chatbot-script', $plugin_url . 'assets/js/chatbot.js', array(), '1.0', true );
+
+    // Securely pass AJAX URL and nonce
+    wp_localize_script( 'btnl-chatbot-script', 'btnlChatbotAjax', array(
+        'ajax_url' => admin_url( 'admin-ajax.php' ),
+        'nonce'    => wp_create_nonce( 'btnl_chatbot_nonce' )
+    ));
+}
+add_action( 'wp_enqueue_scripts', 'btnl_chatbot_enqueue_scripts' );
+
+// Add the chatbot HTML to the footer
+function btnl_chatbot_html() {
+    ?>
+    <!-- BTNL AI Chatbot -->
+    <div id="btnl-chatbot-container" class="btnl-chat-closed">
+        <div id="btnl-chat-window">
+            <div class="btnl-chat-header">
+                <div class="header-info">
+                    <div class="bot-avatar">
+                        <svg viewBox="0 0 24 24" width="24" height="24" stroke="currentColor" stroke-width="2" fill="none" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2a2 2 0 0 1 2 2v2a2 2 0 0 1-2 2h-1a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h1z"></path><path d="M4 14v-2c0-1.1.9-2 2-2h12a2 2 0 0 1 2 2v2a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2z"></path><path d="M9 18v2a2 2 0 0 0 2 2h2a2 2 0 0 0 2-2v-2"></path><circle cx="9" cy="14" r="1"></circle><circle cx="15" cy="14" r="1"></circle></svg>
+                    </div>
+                    <div>
+                        <h4>BTNL Helper</h4>
+                        <span class="status">Online</span>
+                    </div>
+                </div>
+                <button id="btnl-chat-close-btn">&times;</button>
+            </div>
+            
+            <div id="btnl-chat-messages">
+                <div class="message bot-message">
+                    Hello! I am the BTNL AI Assistant. How can I help you today?
+                </div>
+            </div>
+            
+            <div class="btnl-chat-input-area">
+                <input type="text" id="btnl-chat-input" placeholder="Type your message..." autocomplete="off">
+                <button id="btnl-chat-send-btn">
+                    <svg viewBox="0 0 24 24" width="20" height="20" stroke="currentColor" stroke-width="2" fill="none" stroke-linecap="round" stroke-linejoin="round"><line x1="22" y1="2" x2="11" y2="13"></line><polygon points="22 2 15 22 11 13 2 9 22 2"></polygon></svg>
+                </button>
+            </div>
+        </div>
+        
+        <button id="btnl-chat-toggle-btn">
+            <svg class="chat-icon" viewBox="0 0 24 24" width="24" height="24" stroke="currentColor" stroke-width="2" fill="none" stroke-linecap="round" stroke-linejoin="round"><path d="M21 11.5a8.38 8.38 0 0 1-.9 3.8 8.5 8.5 0 0 1-7.6 4.7 8.38 8.38 0 0 1-3.8-.9L3 21l1.9-5.7a8.38 8.38 0 0 1-.9-3.8 8.5 8.5 0 0 1 4.7-7.6 8.38 8.38 0 0 1 3.8-.9h.5a8.48 8.48 0 0 1 8 8v.5z"></path></svg>
+        </button>
+    </div>
+    <?php
+}
+add_action( 'wp_footer', 'btnl_chatbot_html' );
+
+// Add Settings Menu
+function btnl_chatbot_menu() {
+    add_options_page( 'BTNL Chatbot', 'BTNL Chatbot', 'manage_options', 'btnl-chatbot', 'btnl_chatbot_options_page' );
+}
+add_action( 'admin_menu', 'btnl_chatbot_menu' );
+
+// Register Settings
+function btnl_chatbot_settings() {
+    register_setting( 'btnl_chatbot_options', 'btnl_chatbot_api_key' );
+}
+add_action( 'admin_init', 'btnl_chatbot_settings' );
+
+// Options Page HTML
+function btnl_chatbot_options_page() {
+    ?>
+    <div class="wrap">
+        <h2>BTNL AI Chatbot Settings</h2>
+        <form method="post" action="options.php">
+            <?php settings_fields( 'btnl_chatbot_options' ); ?>
+            <table class="form-table">
+                <tr valign="top">
+                <th scope="row">DeepSeek API Key</th>
+                <td><input type="password" name="btnl_chatbot_api_key" value="<?php echo esc_attr( get_option('btnl_chatbot_api_key', 'sk-732ebaa88b4a4c87bd40588303ebd467') ); ?>" style="width: 350px;" />
+                   <p class="description">Enter your DeepSeek API key to power the AI responses. Get one at <a href="https://platform.deepseek.com/" target="_blank">platform.deepseek.com</a>.</p>
+                </td>
+                </tr>
+            </table>
+            <?php submit_button(); ?>
+        </form>
+    </div>
+    <?php
+}
+
+// Handle AJAX Request securely via WordPress
+add_action( 'wp_ajax_btnl_chatbot_send', 'btnl_chatbot_handle_ajax' );
+add_action( 'wp_ajax_nopriv_btnl_chatbot_send', 'btnl_chatbot_handle_ajax' );
+
+function btnl_chatbot_handle_ajax() {
+    check_ajax_referer( 'btnl_chatbot_nonce', 'nonce' );
+    
+    $message = isset($_POST['message']) ? sanitize_text_field($_POST['message']) : '';
+    $api_key = get_option('btnl_chatbot_api_key');
+    
+    if ( empty($api_key) ) {
+        $api_key = 'sk-732ebaa88b4a4c87bd40588303ebd467';
+    }
+    
+    $url = 'https://api.deepseek.com/chat/completions';
+    
+    $body = json_encode(array(
+        'model' => 'deepseek-chat',
+        'messages' => array(
+            array('role' => 'system', 'content' => 'You are a warm, highly helpful customer support agent for the enterprise internet solutions company btnl.in. Answer concisely and professionally.'),
+            array('role' => 'user', 'content' => $message)
+        )
+    ));
+    
+    $response = wp_remote_post( $url, array(
+        'headers' => array(
+            'Content-Type'  => 'application/json',
+            'Authorization' => 'Bearer ' . $api_key
+        ),
+        'body' => $body,
+        'timeout' => 20
+    ));
+    
+    if ( is_wp_error( $response ) ) {
+        wp_send_json_error( 'Failed to connect to DeepSeek API.' );
+    }
+    
+    $body_decoded = json_decode( wp_remote_retrieve_body( $response ), true );
+    
+    if ( isset($body_decoded['choices'][0]['message']['content']) ) {
+        wp_send_json_success( $body_decoded['choices'][0]['message']['content'] );
+    } else {
+        wp_send_json_error( 'Invalid response from AI. Check your API key.' );
+    }
+}
